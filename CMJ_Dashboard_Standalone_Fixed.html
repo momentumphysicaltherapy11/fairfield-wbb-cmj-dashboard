@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fairfield WBB - CMJ Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        const { useState, useMemo } = React;
+        
+        // Lucide icons as simple SVG components
+        const Search = () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>;
+        const TrendingUp = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>;
+        const TrendingDown = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>;
+        const Minus = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>;
+        const Target = () => <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>;
+        const Users = () => <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>;
+        const AlertCircle = () => <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>;
+        const Plus = () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>;
+        const Filter = () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>;
+        const Upload = () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>;
+        
+const CMJAnalysis = () => {
+  const [view, setView] = useState('gallery');
+  const [sortConfig, setSortConfig] = useState({ key: 'name', direction: 'asc' });
+  const [selectedAthlete, setSelectedAthlete] = useState(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterStatus, setFilterStatus] = useState('all');
+  const [additionalData, setAdditionalData] = useState(() => {
+    // Load from localStorage on initial render
+    const saved = localStorage.getItem('cmj_wbb_data');
+    return saved ? JSON.parse(saved) : [];
+  });
+  const [showUploadModal, setShowUploadModal] = useState(false);
+
+  // Save to localStorage whenever additionalData changes
+  React.useEffect(() => {
+    if (additionalData.length > 0) {
+      localStorage.setItem('cmj_wbb_data', JSON.stringify(additionalData));
+    }
+  }, [additionalData]);
+
+  // Clear uploaded data
+  const handleClearData = () => {
+    if (window.confirm('Are you sure you want to clear all uploaded test data? This will remove all tests added since the dashboard was created.')) {
+      setAdditionalData([]);
+      localStorage.removeItem('cmj_wbb_data');
+      alert('Uploaded data cleared! Dashboard reset to original data.');
+    }
+  };
+
+  const rawData = `Milou Van Vliet	01/26/2026	11.3	0.33	3387	177.9	146.3	0.6	L	4.3	R	73.96	-36.5	369
+
+Meghan Andersen	01/26/2026	12.2	0.47	7186	411.2	405.1	23.3	R	5.6	R	74.53	-22.3	225
+
+Cyanne Coe	01/26/2026	14.1	0.49	6406	343	309.3	1	L	2.8	R	82.71	-30.7	247
+
+Kaety L'Amoreaux	01/26/2026	10.6	0.32	4023	248.6	206	17.3	R	10.9	R	66.55	-28.4	323
+
+Jalyn Sackrider	01/26/2026	8.5	0.21	3240	168	137.5	1.5	L	1.8	R	91.57	-40.4	491
+
+Janelle Brown	01/26/2026	14.2	0.38	2296	199.6	178.3	0.4	R	0.9	R	64.63	-44.1	436
+
+Christina Pham	01/26/2026	14.1	0.44	3668	282	218.4	18.6	R	8.8	R	62.6	-36.4	313
+
+Keyarah Gregory	01/26/2026	12.1	0.45	5962	389.9	301.7	4.8	L	1.6	L	71.55	-29	244
+
+Jill Huerter	01/26/2026	9.1	0.3	4264	197	188.6	1.8	R	2.6	R	69.09	-27.6	299
+
+Sydni Scott	01/26/2026	10.8	0.36	5479	260.2	192.4	9.2	R	10.5	R	78.76	-31.4	263
+
+Lauren Beach	01/26/2026	13.1	0.47	5424	339.9	313.3	26.7	L	6.7	L	68.82	-27	247
+
+Alli Campbell	01/26/2026	10.9	0.42	6081	308	243.7	15.2	L	3.2	L	74.22	-29.7	240
+
+Casey Prior	01/26/2026	9.6	0.26	2649	154	139.3	13.1	R	6.2	R	67.09	-32.5	389
+
+Selen Yusan	01/26/2026	8.5	0.23	4405	158.3	125.3	5.3	L	7.1	L	90.73	-35.3	307
+
+Milou Van Vliet	01/10/2026	12.3	0.36	3791	204.9	175.2	10.3	L	6.1	L	74.46	-34.5	337
+
+Julia Karpell	01/10/2026	12.1	0.37	3799	236.7	210.1	23.1	L	10.8	L	75.18	-41.4	290
+
+Christina Pham	01/10/2026	15.2	0.5	4098	309.5	232.7	10.4	R	1.7	R	60.92	-35.2	293
+
+Jalyn Sackrider	01/10/2026	9.1	0.21	2890	163	134.9	1.9	L	1	L	90.52	-39	543
+
+Sydni Scott	01/10/2026	10.8	0.35	5562	262.7	208.4	14.7	R	14.5	R	79.72	-28.5	250
+
+Alli Campbell	01/10/2026	10.9	0.4	5461	253.9	206	9.2	L	3.5	L	73.72	-30.3	282
+
+Lauren Beach	01/10/2026	12.2	0.44	5585	366.4	327.3	26.5	L	5.5	L	69.26	-27.8	251
+
+Cyanne Coe	01/10/2026	12.9	0.44	5897	312.2	260.1	0.5	R	1.4	L	83.98	-32.1	257
+
+Keyarah Gregory	01/10/2026	10.8	0.33	4815	341.2	214.2	1.4	L	0.6	R	72.27	-37.1	275
+
+Meghan Andersen	01/10/2026	11.7	0.42	5688	302.4	303.6	18.6	R	1.6	R	74.7	-25.9	317
+
+Janelle Brown	01/10/2026	13.8	0.34	1975	149	128.2	8.3	R	8.4	R	64.28	-45.7	455
+
+Selen Yusan	01/10/2026	8	0.2	3930	158.3	126.1	2.7	L	5.1	L	91.32	-35.1	350
+
+Jill Huerter	01/10/2026	8.5	0.26	3777	178.1	153.7	1.3	L	5.2	R	70.53	-31.1	333
+
+Kaety L'Amoreaux	01/10/2026	9.5	0.28	4152	208.5	188.8	6.9	R	9.2	R	67.95	-26.5	319
+
+Milou Van Vliet	12/10/2025	12.6	0.4	4447	237	203.3	1.1	L	4.1	R	78.47	-35.4	307
+
+Julia Karpell	12/10/2025	11.9	0.37	3465	198.2	210.9	13.7	L	5.9	L	76.35	-44.8	325
+
+Christina Pham	12/10/2025	14.6	0.44	3454	274.8	221.2	17.8	R	4.2	R	63.93	-35.7	333
+
+Sydni Scott	12/10/2025	9.9	0.33	5564	228	193.5	22.4	R	10.4	R	81.11	-27.2	279
+
+Jalyn Sackrider	12/10/2025	8.5	0.22	3569	174.8	146.8	5.6	L	5	L	90.46	-34.5	456
+
+Cyanne Coe	12/10/2025	12.6	0.44	5798	289	279.2	9	L	2.1	R	83.39	-29.6	239
+
+Keyarah Gregory	12/10/2025	10.7	0.38	5252	335.1	271.6	7.8	L	0.4	L	72	-29.5	283
+
+Meghan Andersen	12/10/2025	12.7	0.45	5983	333.8	320.7	12.6	R	0.1	L	76.06	-28.5	264
+
+Kaety L'Amoreaux	12/10/2025	11.9	0.41	5419	309	253.7	17.6	R	16	R	67.28	-27.6	258
+
+Jill Huerter	12/10/2025	7.9	0.24	3933	165.5	161.7	1.1	R	0.9	R	71.97	-27.5	325
+
+Janelle Brown	12/10/2025	13.2	0.35	2369	185.1	157.7	4.9	R	11.6	R	65.9	-44.7	412
+
+Julia Karpell	11/20/2025	11.7	0.4	4543	216.8	215.4	19.1	L	3.6	L	74.68	-32	278
+
+Milou Van Vliet	11/20/2025	12.7	0.4	4253	200.7	168	1.8	L	1.9	L	77.69	-33.7	314
+
+Jalyn Sackrider	11/20/2025	11.4	0.29	3162	121	118.8	2	L	2.5	L	87.85	-32.8	494
+
+Kaety L'Amoreaux	11/20/2025	13.6	0.43	4108	198	200.2	8.6	R	4.2	R	65.09	-27.9	282
+
+Selen Yusan	11/20/2025	9.4	0.25	4308	145.5	122.5	6.8	L	2.2	L	87.9	-34.4	273
+
+Jill Huerter	11/20/2025	11.5	0.39	4070	207	212.5	2.8	L	1.6	R	70.44	-31.9	307
+
+Janelle Brown	11/20/2025	16.6	0.43	2294	150.4	118.6	2.2	R	10.5	R	66.44	-47	409
+
+Meghan Andersen	11/20/2025	15.7	0.9	27400	382	439.7	8.6	R	2.6	R	74.15	-5.8	123
+
+Keyarah Gregory	11/20/2025	13.6	0.52	5712	265.2	289.6	7.6	L	1.6	R	71.15	-26	253
+
+Sydni Scott	11/20/2025	11.1	0.33	6116	132.4	108.4	14.8	R	0.7	R	80.64	-23.4	221
+
+Christina Pham	11/20/2025	17	0.49	3257	188.1	149.4	11.6	R	1.3	R	64.39	-37.5	325
+
+Katie Bergen	11/11/2025	9.7	0.3	3758	196.7	228.3	11	L	4.7	L	65.18	-18.8	341
+
+Jill Huerter	11/07/2025	10	0.34	4822	251.9	221.9	8	R	8.8	R	70.31	-28.6	285
+
+Sydni Scott	11/07/2025	11	0.39	6483	315.5	261.2	21.5	R	17.4	R	81.82	-28.1	268
+
+Kaety L'Amoreaux	11/07/2025	11.6	0.43	5739	325.7	286.3	16.1	R	14.8	R	65.89	-25.8	245
+
+Meghan Andersen	11/07/2025	14	0.62	12890	424.1	403.1	15	R	1.7	R	73.3	-17.9	207
+
+Selen Yusan	11/07/2025	8.8	0.26	4958	181.6	152.1	6.5	L	7	L	89.42	-31.8	263
+
+Milou Van Vliet	11/07/2025	12.1	0.4	4980	274	237	4.6	L	2.3	L	78.38	-32.7	263
+
+Cyanne Coe	11/07/2025	13.3	0.44	5821	288.5	255.2	9.2	L	7.6	L	84.94	-32.5	259
+
+Keyarah Gregory	11/07/2025	12.7	0.47	6000	422.4	325.2	5.8	L	2.2	R	70.2	-29.4	233
+
+Christina Pham	11/07/2025	15	0.44	3266	253.6	208	10.5	R	2.2	R	64.62	-37.2	303
+
+Julia Karpell	11/07/2025	11.2	0.35	4009	228.2	204.3	19.1	L	12.7	L	76.36	-38.8	307
+
+Lauren Beach	11/07/2025	12.9	0.41	4474	272.9	240.7	17.3	L	6.4	L	69.05	-30.8	267
+
+Janelle Brown	11/07/2025	14.2	0.39	2526	208.8	178.9	1.9	L	11.5	R	66.96	-44.5	397
+
+Jalyn Sackrider	11/07/2025	10	0.31	5084	221.6	189.6	1.6	R	4.8	L	88.41	-28.7	325
+
+Christina Pham	11/01/2025	14.8	0.38	2957	263.9	206.2	9.7	R	3.3	R	64.78	-37.4	474
+
+Jill Huerter	10/31/2025	9	0.3	4712	225	203.2	1.3	R	4	R	71.25	-27.5	280
+
+Sydni Scott	10/31/2025	11.1	0.41	10010	296.3	263.4	16.7	R	12.8	R	81.27	-19.8	203
+
+Keyarah Gregory	10/31/2025	12.9	0.48	6700	413.6	356.6	5.2	R	7.6	R	70.82	-25.3	242
+
+Selen Yusan	10/31/2025	9.3	0.27	4760	170	141.5	11.8	L	7.2	L	89.32	-31.6	281
+
+Meghan Andersen	10/31/2025	14.6	0.59	11960	466.7	434.5	16.9	R	2.5	R	74.22	-19.1	185
+
+Janelle Brown	10/31/2025	14.3	0.4	2768	211.3	183.5	5.7	R	11.8	R	67.33	-41.3	406
+
+Julia Karpell	10/31/2025	11.8	0.39	4270	217.9	221.9	24.7	L	3.6	L	76.11	-36.4	289
+
+Kaety L'Amoreaux	10/31/2025	11.7	0.38	4906	315.1	281	15.3	R	12	R	66.21	-27.7	275
+
+Lauren Beach	10/31/2025	13.4	0.44	4921	320.3	290.8	20.8	L	8.2	L	70.59	-29.3	298
+
+Jalyn Sackrider	10/31/2025	9.5	0.27	4292	213	186.5	7.1	R	0.9	R	88.79	-30.3	375
+
+Milou Van Vliet	10/31/2025	12.7	0.42	4956	269.1	232.5	3.5	L	3.6	L	79.26	-33.8	287
+
+Cyanne Coe	10/31/2025	13.4	0.51	7013	349.1	305.1	0.8	R	3.1	L	84.25	-30.6	229
+
+Cyanne Coe	10/24/2025	14.4	0.53	6995	380.1	324.6	10.3	L	6.7	L	84.86	-31.6	240
+
+Julia Karpell	10/24/2025	11.6	0.37	4145	228.6	217.9	31	L	7.9	L	75.8	-36.9	309
+
+Janelle Brown	10/24/2025	14	0.37	2537	189.6	172.3	8.8	R	10.1	R	67.72	-41.1	397
+
+Milou Van Vliet	10/24/2025	12.8	0.42	4856	268.2	231.5	4.9	R	6.6	R	79.8	-34.2	297
+
+Keyarah Gregory	10/24/2025	11.7	0.41	5461	384.4	306.8	3.1	L	6.7	R	70.06	-29.1	277
+
+Meghan Andersen	10/24/2025	14.5	0.51	4953	351.4	310.1	5.6	R	7.5	R	74.45	-31.4	291
+
+Lauren Beach	10/24/2025	13.5	0.42	4018	264	260.3	26.6	L	6.2	L	69.77	-28.7	303
+
+Selen Yusan	10/24/2025	9.5	0.25	4345	179.2	143.5	8.4	L	7.9	L	89.22	-33.3	290
+
+Kaety L'Amoreaux	10/24/2025	12.3	0.5	7126	426.4	342	10.7	R	6.2	R	65.67	-24.3	204
+
+Jalyn Sackrider	10/24/2025	10.7	0.28	3595	202.1	172.1	5.2	R	2.8	R	87.27	-35.2	445
+
+Jill Huerter	10/24/2025	9.6	0.32	4393	230.8	208	0.7	R	3.6	R	71.13	-28.8	301
+`;
+
+  // CSV Upload Handler
+  const handleCSVUpload = (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const text = e.target.result;
+      const lines = text.trim().split('\n');
+      
+      // Parse header to find column indices
+      const header = lines[0].split(',').map(h => h.trim());
+      
+      // Skip header row and parse CSV
+      const newRows = lines.slice(1).map(row => {
+        const cols = row.split(',').map(col => col.trim().replace(/^"|"$/g, ''));
+        if (cols.length < 10) return null;
+        
+        const name = cols[0];
+        const date = cols[1];
+        const jumpHeight = parseFloat(cols[2]);
+        const rsi = parseFloat(cols[3]);
+        const stiffness = parseFloat(cols[4]);
+        const cmDepth = parseFloat(cols[5]);
+        const brakingDuration = parseFloat(cols[6]);
+        const rpd50 = parseFloat(cols[7]);
+        const rpd100 = parseFloat(cols[8]);
+        
+        // Parse asymmetry with side indicator (e.g., "5.2 L")
+        const parseAsym = (val) => {
+          if (!val) return { value: 0, side: '' };
+          const match = val.match(/([\d.]+)\s*([LR])/);
+          if (match) return { value: parseFloat(match[1]), side: match[2] };
+          return { value: parseFloat(val) || 0, side: '' };
+        };
+        
+        const takeoffAsym = parseAsym(cols[9]);
+        const landingAsym = parseAsym(cols[10]);
+        
+        // Get bodyweight from Eccentric Braking Impulse (approximate from force data)
+        const brakingImpulse = parseFloat(cols[11]) || 0;
+        // Rough estimate: bodyweight ≈ braking impulse / (braking duration / 1000) / 9.81
+        const estimatedBW = brakingImpulse > 0 && brakingDuration > 0 
+          ? (brakingImpulse / (brakingDuration / 1000) / 9.81) 
+          : 85; // default to 85kg if can't calculate
+        
+        // Format: Name, Date, JumpHeight, RSI, Stiffness, RPD50, RPD100, LandingAsym, LandingSide, TakeoffAsym, TakeoffSide, BodyweightKg, CMDepth, BrakingDuration
+        return `${name}\t${date}\t${jumpHeight.toFixed(1)}\t${rsi.toFixed(2)}\t${stiffness.toFixed(0)}\t${rpd50.toFixed(1)}\t${rpd100.toFixed(1)}\t${landingAsym.value.toFixed(1)}\t${landingAsym.side}\t${takeoffAsym.value.toFixed(1)}\t${takeoffAsym.side}\t${estimatedBW.toFixed(1)}\t${cmDepth.toFixed(1)}\t${brakingDuration.toFixed(0)}`;
+      }).filter(Boolean);
+      
+      setAdditionalData(newRows);
+      setShowUploadModal(false);
+      alert(`Successfully added ${newRows.length} new test records!`);
+    };
+    
+    reader.readAsText(file);
+  };
+
+  // Merge additional data with raw data
+  const combinedRawData = useMemo(() => {
+    if (additionalData.length === 0) return rawData;
+    return rawData + '\n' + additionalData.join('\n');
+  }, [additionalData]);
+
+
+  const playerData = useMemo(() => {
+    const lines = combinedRawData.trim().split('\n');
+    const players = {};
+
+    lines.forEach(line => {
+      const parts = line.split('\t');
+      if (parts.length < 14) return;
+      
+      const name = parts[0].trim();
+      if (!name) return;
+      
+      players[name] = players[name] || [];
+      players[name].push({
+        date: new Date(parts[1]),
+        jumpHeight: parseFloat(parts[2]),
+        rsi: parseFloat(parts[3]),
+        stiffness: parseFloat(parts[4]),
+        rpd50: parseFloat(parts[5]),
+        rpd100: parseFloat(parts[6]),
+        landingAsym: parseFloat(parts[7]),
+        landingAsymSide: parts[8] || '',
+        takeoffAsym: parseFloat(parts[9]),
+        takeoffAsymSide: parts[10] || '',
+        bodyweightKg: parseFloat(parts[11]),
+        cmDepth: parseFloat(parts[12]),
+        brakingDuration: parseFloat(parts[13])
+      });
+    });
+
+    Object.keys(players).forEach(name => {
+      players[name].sort((a, b) => a.date - b.date);
+    });
+
+    return players;
+  }, [combinedRawData]);
+
+  const playerAnalysis = useMemo(() => {
+    return Object.keys(playerData).map(name => {
+      const tests = playerData[name];
+      if (tests.length < 1) return null;
+
+      const latest = tests[tests.length - 1];
+      const first = tests[0];
+
+      // Compare two most recent tests
+      const calcChange = (metric) => {
+        if (tests.length < 2) return { value: 0, direction: 'stable', latest: latest[metric], previous: latest[metric] };
+        const latestVal = latest[metric];
+        const previousTest = tests[tests.length - 2];
+        const previousVal = previousTest[metric];
+        if (!latestVal || !previousVal || previousVal === 0) {
+          return { value: 0, direction: 'stable', latest: latestVal, previous: previousVal };
+        }
+        const change = ((latestVal - previousVal) / Math.abs(previousVal)) * 100;
+        return {
+          value: change,
+          direction: change > 2 ? 'up' : change < -2 ? 'down' : 'stable',
+          latest: latestVal,
+          previous: previousVal
+        };
+      };
+
+      const calcRpdDelta = () => {
+        if (tests.length < 2) return { value: 0, direction: 'stable', latest: 0, previous: 0 };
+        const latestRatio = latest.rpd50 / latest.rpd100;
+        const previousTest = tests[tests.length - 2];
+        const previousRatio = previousTest.rpd50 / previousTest.rpd100;
+        const change = ((latestRatio - previousRatio) / previousRatio) * 100;
+        return {
+          value: change,
+          direction: Math.abs(change) > 2 ? (change > 0 ? 'up' : 'down') : 'stable',
+          latest: latestRatio,
+          previous: previousRatio
+        };
+      };
+
+      const getOverallStatus = () => {
+        // Based only on Jump, RSI, and Delta RPD (ratio)
+        const jumpChange = calcChange('jumpHeight');
+        const rsiChange = calcChange('rsi');
+        const rpdDelta = calcRpdDelta();
+        
+        // Count how many metrics are in each range
+        let attentionCount = 0;
+        let monitorCount = 0;
+        
+        // Check Jump Height (>8% = attention, 4-8% = monitor)
+        if (jumpChange.value < -8) attentionCount++;
+        else if (jumpChange.value <= -4) monitorCount++;
+        
+        // Check RSI (>8% = attention, 4-8% = monitor)
+        if (rsiChange.value < -8) attentionCount++;
+        else if (rsiChange.value <= -4) monitorCount++;
+        
+        // Check Delta RPD (>8% = attention, 4-8% = monitor)
+        if (rpdDelta.value < -8) attentionCount++;
+        else if (rpdDelta.value >= -8 && rpdDelta.value <= -4) monitorCount++;
+        
+        // Status based on counts
+        // ATTENTION: 2+ metrics with >8% decrease
+        if (attentionCount >= 2) return 'attention';
+        
+        // MONITOR: 1 metric with >8% decrease OR 2+ metrics with 4-8% decrease
+        if (attentionCount >= 1 || monitorCount >= 2) return 'monitor';
+        
+        // READY: Everything else
+        return 'ready';
+      };
+
+      return {
+        name,
+        testCount: tests.length,
+        latestDate: latest.date,
+        jumpHeight: calcChange('jumpHeight'),
+        rsi: calcChange('rsi'),
+        rpd50: calcChange('rpd50'),
+        rpd100: calcChange('rpd100'),
+        rpdDelta: calcRpdDelta(),
+        landingAsym: calcChange('landingAsym'),
+        takeoffAsym: calcChange('takeoffAsym'),
+        latestLandingAsym: latest.landingAsym,
+        latestTakeoffAsym: latest.takeoffAsym,
+        latestRpd50: latest.rpd50,
+        latestRpd100: latest.rpd100,
+        overallStatus: getOverallStatus(),
+        allTests: tests
+      };
+    }).filter(Boolean);
+  }, [playerData]);
+
+  const filteredPlayers = useMemo(() => {
+    return playerAnalysis.filter(p => {
+      const matchesSearch = p.name.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesFilter = filterStatus === 'all' || p.overallStatus === filterStatus;
+      return matchesSearch && matchesFilter;
+    });
+  }, [playerAnalysis, searchTerm, filterStatus]);
+
+  const stats = useMemo(() => {
+    return {
+      total: playerAnalysis.length,
+      ready: playerAnalysis.filter(p => p.overallStatus === 'ready').length,
+      monitor: playerAnalysis.filter(p => p.overallStatus === 'monitor').length,
+      attention: playerAnalysis.filter(p => p.overallStatus === 'attention').length,
+    };
+  }, [playerAnalysis]);
+
+  const getStatusBadge = (status) => {
+    if (status === 'ready') return {
+      bg: 'bg-green-500',
+      text: 'text-white',
+      label: 'READY',
+      border: 'border-green-600'
+    };
+    if (status === 'monitor') return {
+      bg: 'bg-yellow-500',
+      text: 'text-gray-900',
+      label: 'MONITOR',
+      border: 'border-yellow-600'
+    };
+    return {
+      bg: 'bg-red-600',
+      text: 'text-white',
+      label: 'NEEDS ATTENTION',
+      border: 'border-red-700'
+    };
+  };
+
+  const getTrendIcon = (direction) => {
+    if (direction === 'up') return <TrendingUp className="w-4 h-4" />;
+    if (direction === 'down') return <TrendingDown className="w-4 h-4" />;
+    return <Minus className="w-4 h-4" />;
+  };
+
+  const getTrendColor = (direction, isGoodUp = true) => {
+    if (direction === 'stable') return 'text-gray-400';
+    if (isGoodUp) {
+      return direction === 'up' ? 'text-green-500' : 'text-red-500';
+    } else {
+      return direction === 'down' ? 'text-green-500' : 'text-red-500';
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-100">
+      {/* Bold Header */}
+      <div className="bg-gradient-to-r from-red-700 via-red-600 to-red-700 text-white shadow-2xl border-b-4 border-red-900">
+        <div className="max-w-7xl mx-auto px-6 py-8">
+          {/* Title Section */}
+          <div className="border-b-2 border-red-400/30 pb-6 mb-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm font-bold tracking-widest text-red-200 mb-2">FAIRFIELD UNIVERSITY ATHLETICS</div>
+                <h1 className="text-5xl font-black tracking-tight mb-2" style={{ fontFamily: 'Impact, sans-serif', letterSpacing: '0.02em' }}>
+                  STAGS WOMEN'S BASKETBALL
+                </h1>
+                <div className="text-xl font-bold text-red-100">CMJ Performance Tracker</div>
+              </div>
+              <div className="flex gap-3">
+                <button 
+                  onClick={() => setShowUploadModal(true)}
+                  className="bg-white text-red-700 hover:bg-red-50 px-6 py-3 rounded font-bold text-lg shadow-lg transition-all border-2 border-white hover:scale-105">
+                  <Plus className="w-5 h-5 inline mr-2" />
+                  ADD TEST
+                </button>
+                {additionalData.length > 0 && (
+                  <button 
+                    onClick={handleClearData}
+                    className="bg-red-800 text-white hover:bg-red-900 px-4 py-3 rounded font-bold text-sm shadow-lg transition-all border-2 border-red-900">
+                    Clear Uploaded ({additionalData.length} tests)
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Stats Bar */}
+          <div className="grid grid-cols-4 gap-4">
+            <div className="bg-white/10 backdrop-blur border-2 border-white/30 rounded-lg p-4">
+              <div className="text-red-100 text-sm font-bold mb-1">ROSTER</div>
+              <div className="text-4xl font-black">{stats.total}</div>
+              <div className="text-xs text-red-200 mt-1">Athletes</div>
+              {additionalData.length > 0 && (
+                <div className="text-xs text-yellow-300 mt-1 font-bold">
+                  +{additionalData.length} new tests
+                </div>
+              )}
+            </div>
+
+            <div className="bg-green-500/20 backdrop-blur border-2 border-green-400/50 rounded-lg p-4">
+              <div className="text-green-100 text-sm font-bold mb-1">READY</div>
+              <div className="text-4xl font-black">{stats.ready}</div>
+              <div className="text-xs text-green-200 mt-1">Game Ready</div>
+            </div>
+
+            <div className="bg-yellow-500/20 backdrop-blur border-2 border-yellow-400/50 rounded-lg p-4">
+              <div className="text-yellow-100 text-sm font-bold mb-1">MONITOR</div>
+              <div className="text-4xl font-black">{stats.monitor}</div>
+              <div className="text-xs text-yellow-200 mt-1">Watch Closely</div>
+            </div>
+
+            <div className="bg-red-900/30 backdrop-blur border-2 border-red-400/50 rounded-lg p-4">
+              <div className="text-red-100 text-sm font-bold mb-1">ATTENTION</div>
+              <div className="text-4xl font-black">{stats.attention}</div>
+              <div className="text-xs text-red-200 mt-1">Needs Work</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-7xl mx-auto px-6 py-8">
+        {/* Controls */}
+        <div className="mb-6 flex items-center gap-4">
+          <div className="relative flex-1">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Search athletes..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-12 pr-4 py-3 rounded-lg border-2 border-gray-300 focus:border-red-600 focus:ring-2 focus:ring-red-200 outline-none text-lg font-semibold"
+            />
+          </div>
+
+          <div className="flex gap-2">
+            {['all', 'ready', 'monitor', 'attention'].map(status => (
+              <button
+                key={status}
+                onClick={() => setFilterStatus(status)}
+                className={`px-4 py-3 rounded-lg font-bold text-sm uppercase transition-all border-2 ${
+                  filterStatus === status
+                    ? 'bg-red-600 text-white border-red-700'
+                    : 'bg-white text-gray-700 border-gray-300 hover:border-red-600'
+                }`}
+              >
+                {status}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex gap-2 bg-white rounded-lg p-1 shadow border-2 border-gray-300">
+            <button
+              onClick={() => setView('gallery')}
+              className={`px-4 py-2 rounded font-bold transition-all ${
+                view === 'gallery' ? 'bg-red-600 text-white' : 'text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              CARDS
+            </button>
+            <button
+              onClick={() => setView('table')}
+              className={`px-4 py-2 rounded font-bold transition-all ${
+                view === 'table' ? 'bg-red-600 text-white' : 'text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              TABLE
+            </button>
+          </div>
+        </div>
+
+        {/* Gallery View */}
+        {view === 'gallery' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredPlayers.map((player) => {
+              const badge = getStatusBadge(player.overallStatus);
+              return (
+                <div
+                  key={player.name}
+                  onClick={() => setSelectedAthlete(player.name === selectedAthlete ? null : player.name)}
+                  className="bg-white rounded-xl shadow-lg hover:shadow-2xl transition-all cursor-pointer border-2 border-gray-200 hover:border-red-600 overflow-hidden"
+                >
+                  {/* Status Banner */}
+                  <div className={`${badge.bg} ${badge.text} px-4 py-2 font-black text-sm tracking-wide flex items-center justify-between`}>
+                    <span>{badge.label}</span>
+                    <span className="text-xs opacity-80">{player.testCount} TESTS</span>
+                  </div>
+
+                  {/* Player Header */}
+                  <div className="p-5 border-b-2 border-gray-100">
+                    <h3 className="text-2xl font-black text-gray-900 mb-1 tracking-tight">{player.name}</h3>
+                    <div className="text-sm text-gray-500 font-semibold">
+                      Last Test: {player.latestDate.toLocaleDateString()}
+                    </div>
+                  </div>
+
+                  {/* Metrics Grid */}
+                  <div className="p-5 space-y-4">
+                    {/* Primary Metrics - Jump and RSI Only */}
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="bg-gray-50 rounded-lg p-3 border-2 border-gray-200">
+                        <div className="text-xs font-bold text-gray-500 uppercase mb-1">Jump Height</div>
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-3xl font-black text-gray-900">
+                            {player.jumpHeight.latest.toFixed(1)}
+                          </span>
+                          <span className="text-sm font-bold text-gray-500">in</span>
+                        </div>
+                        {player.jumpHeight.value < 0 && (
+                          <div className={`flex items-center gap-1 text-sm font-bold mt-1 ${
+                            player.jumpHeight.value >= -4 ? 'text-gray-400' :
+                            player.jumpHeight.value >= -8 ? 'text-yellow-600' :
+                            'text-red-600'
+                          }`}>
+                            {getTrendIcon(player.jumpHeight.direction)}
+                            {player.jumpHeight.value.toFixed(1)}%
+                          </div>
+                        )}
+                        {player.jumpHeight.value >= 0 && (
+                          <div className="flex items-center gap-1 text-sm font-bold mt-1 text-green-600">
+                            {getTrendIcon(player.jumpHeight.direction)}
+                            +{player.jumpHeight.value.toFixed(1)}%
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="bg-gray-50 rounded-lg p-3 border-2 border-gray-200">
+                        <div className="text-xs font-bold text-gray-500 uppercase mb-1">RSI-mod</div>
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-3xl font-black text-gray-900">
+                            {player.rsi.latest.toFixed(2)}
+                          </span>
+                        </div>
+                        {player.rsi.value < 0 && (
+                          <div className={`flex items-center gap-1 text-sm font-bold mt-1 ${
+                            player.rsi.value >= -4 ? 'text-gray-400' :
+                            player.rsi.value >= -8 ? 'text-yellow-600' :
+                            'text-red-600'
+                          }`}>
+                            {getTrendIcon(player.rsi.direction)}
+                            {player.rsi.value.toFixed(1)}%
+                          </div>
+                        )}
+                        {player.rsi.value >= 0 && (
+                          <div className="flex items-center gap-1 text-sm font-bold mt-1 text-green-600">
+                            {getTrendIcon(player.rsi.direction)}
+                            +{player.rsi.value.toFixed(1)}%
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* RPD Ratio and Asymmetry */}
+                    <div className="space-y-2">
+                      <div className={`p-3 rounded-lg border-2 ${
+                        player.rpdDelta.value >= -4 ? 'bg-green-50 border-green-300' :
+                        player.rpdDelta.value >= -8 ? 'bg-yellow-50 border-yellow-300' :
+                        'bg-red-50 border-red-300'
+                      }`}>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold uppercase text-gray-700">RPD Ratio (50/100)</span>
+                          <div className="flex items-center gap-2">
+                            <span className={`text-lg font-black ${
+                              player.rpdDelta.value >= -4 ? 'text-green-700' :
+                              player.rpdDelta.value >= -8 ? 'text-yellow-700' :
+                              'text-red-700'
+                            }`}>
+                              {player.rpdDelta.latest.toFixed(2)}
+                            </span>
+                            <span className={`text-sm font-bold ${
+                              player.rpdDelta.value >= -4 ? 'text-green-600' :
+                              player.rpdDelta.value >= -8 ? 'text-yellow-600' :
+                              'text-red-600'
+                            }`}>
+                              {player.rpdDelta.value > 0 ? '+' : ''}{player.rpdDelta.value.toFixed(1)}%
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className={`p-3 rounded-lg border-2 ${
+                        player.latestTakeoffAsym < 5 ? 'bg-green-50 border-green-300' :
+                        player.latestTakeoffAsym < 10 ? 'bg-yellow-50 border-yellow-300' :
+                        'bg-red-50 border-red-300'
+                      }`}>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold uppercase text-gray-700">Takeoff Asymmetry</span>
+                          <span className={`text-lg font-black ${
+                            player.latestTakeoffAsym < 5 ? 'text-green-700' :
+                            player.latestTakeoffAsym < 10 ? 'text-yellow-700' :
+                            'text-red-700'
+                          }`}>
+                            {player.latestTakeoffAsym.toFixed(1)}%
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Additional Metrics Dropdown */}
+                    <details className="bg-gray-50 rounded-lg border-2 border-gray-200">
+                      <summary className="px-3 py-2 font-bold text-sm text-gray-700 cursor-pointer hover:bg-gray-100 rounded-lg">
+                        Additional Metrics ▼
+                      </summary>
+                      <div className="p-3 space-y-2 border-t-2 border-gray-200">
+                        <div className="grid grid-cols-2 gap-2 text-sm">
+                          <div>
+                            <span className="text-gray-600">RPD-50ms:</span>
+                            <span className="font-bold text-gray-900 ml-2">{player.latestRpd50.toFixed(1)}</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-600">RPD-100ms:</span>
+                            <span className="font-bold text-gray-900 ml-2">{player.latestRpd100.toFixed(1)}</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-600">Stiffness:</span>
+                            <span className="font-bold text-gray-900 ml-2">{player.allTests[player.allTests.length - 1].stiffness.toFixed(0)}</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-600">Bodyweight:</span>
+                            <span className="font-bold text-gray-900 ml-2">{player.allTests[player.allTests.length - 1].bodyweightKg.toFixed(1)} kg</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-600">CM Depth:</span>
+                            <span className="font-bold text-gray-900 ml-2">{player.allTests[player.allTests.length - 1].cmDepth.toFixed(1)} cm</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-600">Braking:</span>
+                            <span className="font-bold text-gray-900 ml-2">{player.allTests[player.allTests.length - 1].brakingDuration.toFixed(0)} ms</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-600">Landing Asym:</span>
+                            <span className="font-bold text-gray-900 ml-2">{player.latestLandingAsym.toFixed(1)}%</span>
+                          </div>
+                        </div>
+                      </div>
+                    </details>
+                  </div>
+
+                  {/* Expanded History */}
+                  {selectedAthlete === player.name && (
+                    <div className="border-t-2 border-gray-200 p-5 bg-gray-50">
+                      <h4 className="font-black text-gray-900 mb-3 uppercase text-sm tracking-wide">Test History</h4>
+                      <div className="space-y-2 max-h-64 overflow-y-auto">
+                        {player.allTests.slice().reverse().map((test, idx) => (
+                          <div key={idx} className="bg-white p-3 rounded-lg border-2 border-gray-200">
+                            <div className="flex justify-between items-center mb-2">
+                              <span className="font-bold text-gray-900 text-sm">{test.date.toLocaleDateString()}</span>
+                              <span className="text-gray-600 font-semibold text-sm">
+                                {test.jumpHeight.toFixed(1)}" / RSI: {test.rsi.toFixed(2)}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2 text-xs">
+                              <div className="text-gray-700">
+                                RPD-50: <span className="font-bold">{test.rpd50.toFixed(1)}</span>
+                              </div>
+                              <div className="text-gray-700">
+                                RPD-100: <span className="font-bold">{test.rpd100.toFixed(1)}</span>
+                              </div>
+                              <div className="text-gray-700">
+                                RPD Ratio: <span className="font-bold">{(test.rpd50 / test.rpd100).toFixed(2)}</span>
+                              </div>
+                              <div className={`font-bold ${
+                                test.takeoffAsym < 5 ? 'text-green-600' :
+                                test.takeoffAsym < 10 ? 'text-yellow-600' : 'text-red-600'
+                              }`}>
+                                Takeoff: {test.takeoffAsym.toFixed(1)}% {test.takeoffAsymSide}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Table View */}
+        {view === 'table' && (
+          <div className="bg-white rounded-xl shadow-lg border-2 border-gray-200 overflow-hidden">
+            <table className="w-full">
+              <thead className="bg-red-700 text-white">
+                <tr>
+                  <th className="px-6 py-4 text-left text-sm font-black uppercase tracking-wide">Athlete</th>
+                  <th className="px-6 py-4 text-center text-sm font-black uppercase tracking-wide">Status</th>
+                  <th className="px-6 py-4 text-right text-sm font-black uppercase tracking-wide">Tests</th>
+                  <th className="px-6 py-4 text-right text-sm font-black uppercase tracking-wide">Jump Height</th>
+                  <th className="px-6 py-4 text-right text-sm font-black uppercase tracking-wide">RSI-mod</th>
+                  <th className="px-6 py-4 text-center text-sm font-black uppercase tracking-wide">RPD Ratio</th>
+                  <th className="px-6 py-4 text-center text-sm font-black uppercase tracking-wide">Takeoff Asym</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y-2 divide-gray-100">
+                {filteredPlayers.map((player) => {
+                  const badge = getStatusBadge(player.overallStatus);
+                  return (
+                    <tr key={player.name} className="hover:bg-gray-50 transition-colors">
+                      <td className="px-6 py-4">
+                        <div className="font-black text-gray-900 text-lg">{player.name}</div>
+                        <div className="text-xs text-gray-500 font-semibold">{player.latestDate.toLocaleDateString()}</div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className={`inline-block ${badge.bg} ${badge.text} px-3 py-1 rounded-full text-xs font-black`}>
+                          {badge.label}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 text-right font-bold text-gray-700">{player.testCount}</td>
+                      <td className="px-6 py-4 text-right">
+                        <div className="font-black text-gray-900">{player.jumpHeight.latest.toFixed(1)}"</div>
+                        {player.jumpHeight.value < 0 && (
+                          <div className={`flex items-center justify-end gap-1 text-sm font-bold ${
+                            player.jumpHeight.value >= -4 ? 'text-gray-400' :
+                            player.jumpHeight.value >= -8 ? 'text-yellow-600' :
+                            'text-red-600'
+                          }`}>
+                            {getTrendIcon(player.jumpHeight.direction)}
+                            {player.jumpHeight.value.toFixed(1)}%
+                          </div>
+                        )}
+                        {player.jumpHeight.value >= 0 && (
+                          <div className="flex items-center justify-end gap-1 text-sm font-bold text-green-600">
+                            {getTrendIcon(player.jumpHeight.direction)}
+                            +{player.jumpHeight.value.toFixed(1)}%
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <div className="font-black text-gray-900">{player.rsi.latest.toFixed(2)}</div>
+                        {player.rsi.value < 0 && (
+                          <div className={`flex items-center justify-end gap-1 text-sm font-bold ${
+                            player.rsi.value >= -4 ? 'text-gray-400' :
+                            player.rsi.value >= -8 ? 'text-yellow-600' :
+                            'text-red-600'
+                          }`}>
+                            {getTrendIcon(player.rsi.direction)}
+                            {player.rsi.value.toFixed(1)}%
+                          </div>
+                        )}
+                        {player.rsi.value >= 0 && (
+                          <div className="flex items-center justify-end gap-1 text-sm font-bold text-green-600">
+                            {getTrendIcon(player.rsi.direction)}
+                            +{player.rsi.value.toFixed(1)}%
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 text-center">
+                        <div className={`inline-block px-4 py-2 rounded-lg font-black ${
+                          player.rpdDelta.value >= -4 ? 'bg-green-100 text-green-700 border-2 border-green-300' :
+                          player.rpdDelta.value >= -8 ? 'bg-yellow-100 text-yellow-700 border-2 border-yellow-300' :
+                          'bg-red-100 text-red-700 border-2 border-red-300'
+                        }`}>
+                          <div className="text-lg">{player.rpdDelta.latest.toFixed(2)}</div>
+                          <div className="text-xs">
+                            {player.rpdDelta.value > 0 ? '+' : ''}{player.rpdDelta.value.toFixed(1)}%
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 text-center">
+                        <div className={`inline-block px-4 py-2 rounded-lg font-black text-lg ${
+                          player.latestTakeoffAsym < 5 ? 'bg-green-100 text-green-700 border-2 border-green-300' :
+                          player.latestTakeoffAsym < 10 ? 'bg-yellow-100 text-yellow-700 border-2 border-yellow-300' :
+                          'bg-red-100 text-red-700 border-2 border-red-300'
+                        }`}>
+                          {player.latestTakeoffAsym.toFixed(1)}%
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Upload Modal */}
+      {showUploadModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-2xl w-full mx-4">
+            <h2 className="text-3xl font-black text-gray-900 mb-4">Upload New Test Data</h2>
+            
+            <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 mb-6">
+              <h3 className="font-bold text-blue-900 mb-2">ForceDecks Export Format Supported!</h3>
+              <p className="text-sm text-blue-800 mb-2">Upload your ForceDecks CSV export directly. The dashboard will automatically:</p>
+              <ul className="text-sm text-blue-800 list-disc ml-5 space-y-1">
+                <li>Parse asymmetry values with L/R indicators</li>
+                <li>Extract all required metrics</li>
+                <li>Merge with existing data</li>
+              </ul>
+              <p className="text-xs text-blue-700 mt-3">
+                <strong>Required columns:</strong> Name, Date, Jump Height, RSI-modified, Stiffness, CM Depth, Braking Duration, RPD-50ms, RPD-100ms, Takeoff Asymmetry, Landing Asymmetry
+              </p>
+            </div>
+
+            <div className="mb-6">
+              <label className="block text-sm font-bold text-gray-700 mb-2">
+                Select CSV File:
+              </label>
+              <input
+                type="file"
+                accept=".csv"
+                onChange={handleCSVUpload}
+                className="block w-full text-sm text-gray-900 border border-gray-300 rounded-lg cursor-pointer bg-gray-50 focus:outline-none p-3"
+              />
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowUploadModal(false)}
+                className="flex-1 px-6 py-3 bg-gray-200 text-gray-800 rounded-lg font-bold hover:bg-gray-300 transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  document.querySelector('input[type="file"]').click();
+                }}
+                className="flex-1 px-6 py-3 bg-red-600 text-white rounded-lg font-bold hover:bg-red-700 transition-all flex items-center justify-center gap-2"
+              >
+                <Upload className="w-5 h-5" />
+                Choose File
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<CMJAnalysis />);
+    </script>
+</body>
+</html>
